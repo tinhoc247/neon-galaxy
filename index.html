@@ -86,6 +86,7 @@ input[type=range]{width:100%;accent-color:var(--violet)}
 body.vk-open .screen{padding-bottom:calc(16px + var(--vkh,0px))}
 .nrow{display:flex;gap:8px}
 .nrow input{flex:1;min-width:0;width:auto}
+.block.locked{opacity:.4;filter:grayscale(.4);pointer-events:none}.block.locked input{cursor:not-allowed}
 .kbtn{flex:none;width:48px;min-height:42px;display:grid;place-items:center;background:#f97316;color:#fff;border:0;border-radius:12px;cursor:pointer;padding:0;box-shadow:0 3px 0 #c2410c;-webkit-tap-highlight-color:transparent}
 .kbtn:active{transform:translateY(2px);box-shadow:0 1px 0 #c2410c}
 .kbtn[aria-pressed=true]{background:#fb923c}
@@ -176,7 +177,7 @@ kbd{display:inline-block;min-width:26px;height:26px;padding:0 7px;margin:0 2px;l
       <p class="hint">Tàu tím · bay bằng <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></p>
       <div class="namebox"><label for="lname2"><span class="t2">●</span> Người chơi 2 · chuột + phím mũi tên</label><div class="nrow"><input id="lname2" data-vk="name" type="text" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Ví dụ: Lan"><button type="button" class="kbtn" data-vkfor="lname2" aria-label="Bàn phím ảo" aria-pressed="false"><svg width="20" height="14" viewBox="0 0 20 14" aria-hidden="true"><rect x=".75" y=".75" width="18.5" height="12.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M4 4.5h1.5M7.2 4.5h1.5M10.4 4.5h1.5M13.6 4.5h1.5M4 7.5h1.5M7.2 7.5h1.5M10.4 7.5h1.5M13.6 7.5h1.5M6 10.3h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button></div></div>
       <p class="hint">Tàu xanh · di chuyển <b>chuột</b> hoặc dùng <kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> (phím mũi tên được ưu tiên khi đang bấm)</p>
-      <p class="hint">Hai tàu đều tự động bắn. Ai ghi nhiều điểm hơn khi cả hai hết mạng sẽ thắng.</p>
+      <p class="hint">Hai tàu đều tự động bắn. Ai hết mạng trước sẽ thua và trận kết thúc ngay.</p>
       <button class="btn primary" id="btnLocalStart" type="button">Bắt đầu</button>
       <button class="btn ghost" id="btnLocalBack" type="button">Quay lại</button>
     </div>
@@ -194,7 +195,7 @@ kbd{display:inline-block;min-width:26px;height:26px;padding:0 7px;margin:0 2px;l
         </div>
         <button class="btn primary" id="btnStartDuo" type="button" hidden disabled>Bắt đầu</button>
       </div>
-      <div class="block">
+      <div class="block" id="joinBlock">
         <b>NHẬP MÃ MỜI</b>
         <div class="field">
           <input id="codeIn" data-vk="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXXX" aria-label="Mã mời">
@@ -1640,7 +1641,13 @@ function others(){if(!Net.rm)return [];return Net.rm.peers().filter(function(p){
 function inRoom(){return others().filter(function(p){return p.presence&&p.presence.role})}
 function partner(){return inRoom()[0]||null}
 function setPresence(o){if(Net.rm)Net.rm.presence(o).catch(noop)}
+var joinLocked=false;
+function lockJoin(on){joinLocked=on;var b=$('joinBlock');if(b)b.classList.toggle('locked',on);
+  var i=$('codeIn');i.disabled=on;if(on){i.value='';i.blur()}$('btnJoin').disabled=on;
+  var k=document.querySelector('.kbtn[data-vkfor="codeIn"]');if(k)k.disabled=on;
+  if(on&&typeof VK!=='undefined'&&VK&&VK.hide)VK.hide()}
 function leaveRoom(){
+  if(joinLocked)lockJoin(false);
   if(Net.unsub){try{Net.unsub()}catch(e){}Net.unsub=null}
   if(Net.rm){try{Net.rm.leave()}catch(e){}Net.rm=null}
   Net.code='';Net.role='';Net.lastGo=0;Net.partnerSeen=false;
@@ -1677,7 +1684,7 @@ async function doCreate(){
       Net.unsub=ch.onPeers(onPeers);ok=true;
     }
     if(!ok)throw new Error('code');
-    $('codeShow').textContent=Net.code;$('codeWrap').hidden=false;$('btnStartDuo').hidden=false;$('btnStartDuo').disabled=!partner();
+    $('codeShow').textContent=Net.code;$('codeWrap').hidden=false;$('btnStartDuo').hidden=false;$('btnStartDuo').disabled=!partner();lockJoin(true);
     lobbyMsg('Đang chờ đồng đội nhập mã…');
   }catch(e){leaveRoom();lobbyMsg(fbErr(e),true);$('btnCreate').disabled=false}
 }
@@ -1729,7 +1736,7 @@ function gameOver(){
   var bk=loc?'nv-best-local':'nv-best';
   var best=parseInt(store(bk)||'0',10)||0;if(top>best){best=top;store(bk,String(best))}
   $('oScore').textContent=top;$('oBest').textContent=best;$('oWave').textContent=Math.max(1,wave);$('oKills').textContent=kills;
-  $('overTitle').textContent=loc?(player.score===p2.score?'Hòa nhau!':(player.score>p2.score?myName():p2Name())+' thắng!'):(mode==='duo'?'Cả đội gục ngã':'Hết mạng');
+  $('overTitle').textContent=loc?((player.alive===p2.alive)?'Hòa nhau!':(player.alive?myName():p2Name())+' thắng!'):(mode==='duo'?'Cả đội gục ngã':'Hết mạng');
   var host=(mode!=='duo')||Net.role==='host';
   $('btnAgain').hidden=!host;$('overNote').hidden=host;
   var tm=$('oTeam');
@@ -1843,7 +1850,7 @@ function hurtPlayer(p){
   if(p.lives<=0){
     p.alive=false;p.mesh.visible=false;burst(p.x,p.z,0xffffff,70,12,1.2);Snd.boom(1);p.deadT=0;
     if(mode==='duo')toast('Bạn đã gục. Đồng đội vẫn đang chiến đấu.');
-    else if(mode==='local'){var o=(p===p2)?player:p2;toast((p===p2?p2Name():myName())+' đã gục.'+(o.alive?' Người còn lại vẫn đang chiến đấu.':''))}
+    else if(mode==='local'){var o=(p===p2)?player:p2;toast((p===p2?p2Name():myName())+' đã hết mạng. Kết thúc trận!')}
   }
 }
 /* kind: 'solo' (WASD + mũi tên + chạm/chuột), 'p1' (chỉ WASD), 'p2' (mũi tên + chuột) */
@@ -1989,7 +1996,7 @@ function sim(dt){
 
   /* end conditions */
   if(mode==='local'){
-    if(state==='play'&&!player.alive&&!p2.alive){localDeadT+=dt;if(localDeadT>1.4)gameOver()}
+    if(state==='play'&&(!player.alive||!p2.alive)){localDeadT+=dt;if(localDeadT>1.4)gameOver()}
   }else if(!player.alive&&state==='play'){
     player.deadT+=dt;
     if(mode==='solo'){if(player.deadT>1.4)gameOver()}
